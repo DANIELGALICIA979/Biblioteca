@@ -30,6 +30,7 @@ export default function DashBoardAdmin({
   dashboardData = {},
   prestamosRecientes = [],
   onLoanAction,
+  onLogout,
 }) {
   const loans = Array.isArray(prestamosRecientes) ? prestamosRecientes : [];
   const [processingLoanId, setProcessingLoanId] = useState('');
@@ -90,21 +91,11 @@ export default function DashBoardAdmin({
 </div>
 
 <div className="hidden lg:flex items-center flex-1 max-w-md mx-8">
-<div className="relative w-full">
-<span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#6B584B]">
-<span className="material-symbols-outlined text-lg" data-icon="search">search</span>
-</span>
-<input className="w-full pl-10 pr-4 py-2 bg-surface-container-lowest border border-[#2E1F14]/15 rounded-xl text-on-surface placeholder-on-surface-variant/60 font-body-sm text-body-sm focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary/20 transition-all" placeholder="Buscar por título" type="text" />
-
-</div>
 </div>
 
 <div className="flex items-center gap-space-md">
 
-<a className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-primary-container/20 hover:bg-primary-container/5 text-primary font-label-md text-label-md transition-colors" href="#">
-<span className="material-symbols-outlined text-base" data-icon="visibility">visibility</span>
-<span className="">Ver como Lector</span>
-</a>
+<div aria-hidden="true" className="hidden md:block w-[132px] h-[34px]"></div>
 
 
 <div className="h-6 w-px bg-outline-variant/50 hidden sm:block"></div>
@@ -115,7 +106,7 @@ export default function DashBoardAdmin({
 <span className="block font-label-md text-label-md font-semibold text-primary leading-tight">{formatText(administrator.nombre)}</span>
 <span className="block text-[11px] font-body-sm text-on-surface-variant">{formatText(administrator.email)}</span>
 </div>
-<button className="p-1.5 text-on-surface-variant hover:text-error hover:bg-error-container/40 rounded-lg transition-colors" title="Cerrar Sesión">
+<button aria-label="Cerrar sesión" className="p-1.5 text-on-surface-variant hover:text-error hover:bg-error-container/40 rounded-lg transition-colors" onClick={onLogout} title="Cerrar Sesión" type="button">
 <span className="material-symbols-outlined text-xl" data-icon="logout">logout</span>
 </button>
 </div>

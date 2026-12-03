@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import PortadaLibro from '../componentes/PortadaLibro';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
@@ -17,7 +17,21 @@ const generosDisponibles = [
   'Terror',
 ];
 
-export default function Catalogo({ onNavigateToLogin, onNavigateToDetail, onNavigateToLoans, userName }) {
+const getPublicationYear = (book) => {
+  const value = book?.anio_publicacion ?? book?.fecha_publicacion ?? book?.fecha_edicion;
+  const match = String(value ?? '').match(/(?:^|\D)(\d{4})(?:\D|$)/);
+  return match ? Number(match[1]) : null;
+};
+
+const getIncorporationTime = (book) => {
+  for (const value of [book?.created_at, book?.fecha_incorporacion, book?.fecha_ingreso]) {
+    const timestamp = Date.parse(value ?? '');
+    if (Number.isFinite(timestamp)) return timestamp;
+  }
+  return 0;
+};
+
+export default function Catalogo({ onNavigateToLogin, onNavigateToDetail, onNavigateToLoans, onLogout, userName }) {
   // 1. Estado Centralizado de Filtros
   const [filtros, setFiltros] = useState({
     busqueda: '',
@@ -34,6 +48,34 @@ export default function Catalogo({ onNavigateToLogin, onNavigateToDetail, onNavi
   const [textoBusqueda, setTextoBusqueda] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1024);
+  const librosOrdenados = useMemo(() => {
+    const orderedBooks = [...libros];
+    const compareTitles = (firstBook, secondBook) =>
+      String(firstBook?.titulo ?? '').localeCompare(String(secondBook?.titulo ?? ''), 'es', { numeric: true });
+
+    if (filtros.ordenarPor === 'alfabetico') {
+      return orderedBooks.sort(compareTitles);
+    }
+
+    if (filtros.ordenarPor === 'recientes') {
+      return orderedBooks.sort((firstBook, secondBook) =>
+        getIncorporationTime(secondBook) - getIncorporationTime(firstBook)
+        || compareTitles(firstBook, secondBook));
+    }
+
+    if (['antiguos', 'nuevos'].includes(filtros.ordenarPor)) {
+      const direction = filtros.ordenarPor === 'antiguos' ? 1 : -1;
+      return orderedBooks.sort((firstBook, secondBook) => {
+        const firstYear = getPublicationYear(firstBook);
+        const secondYear = getPublicationYear(secondBook);
+        if (firstYear === null) return secondYear === null ? compareTitles(firstBook, secondBook) : 1;
+        if (secondYear === null) return -1;
+        return direction * (firstYear - secondYear) || compareTitles(firstBook, secondBook);
+      });
+    }
+
+    return orderedBooks;
+  }, [filtros.ordenarPor, libros]);
 
   useEffect(() => {
     const desktopQuery = window.matchMedia('(min-width: 1024px)');
@@ -128,10 +170,15 @@ export default function Catalogo({ onNavigateToLogin, onNavigateToDetail, onNavi
             </div>
             <div className="hidden md:flex items-center pl-3 border-l border-outline-variant/40">
               {userName ? (
-                <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded border border-outline-variant/60 text-primary dark:text-inverse-primary font-label-md text-label-md font-semibold">
-                  <span className="material-symbols-outlined text-[18px]">person</span>
-                  <span>{userName}</span>
-                </span>
+                <>
+                  <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded border border-outline-variant/60 text-primary dark:text-inverse-primary font-label-md text-label-md font-semibold">
+                    <span className="material-symbols-outlined text-[18px]">person</span>
+                    <span>{userName}</span>
+                  </span>
+                  <button type="button" onClick={onLogout} aria-label="Cerrar sesión" title="Cerrar sesión" className="inline-flex items-center justify-center rounded border border-outline-variant/60 p-2 text-on-surface-variant transition-colors hover:bg-error-container/40 hover:text-error">
+                    <span className="material-symbols-outlined text-[18px]">logout</span>
+                  </button>
+                </>
               ) : (
                 <button type="button" onClick={onNavigateToLogin} className="inline-flex items-center gap-2 px-3 py-1.5 rounded border border-outline-variant/60 text-primary dark:text-inverse-primary hover:bg-surface-container-high transition-colors font-label-md text-label-md font-semibold">
                 <span className="material-symbols-outlined text-[18px]">person</span>
@@ -167,7 +214,13 @@ export default function Catalogo({ onNavigateToLogin, onNavigateToDetail, onNavi
               <span className="font-semibold text-primary">Catálogo</span>
               <button type="button" onClick={() => { setMobileMenuOpen(false); onNavigateToLoans?.(); }} className="text-left text-on-surface-variant">Mis Préstamos</button>
               {userName ? (
-                <span className="border-t border-outline-variant/30 pt-3 text-primary">{userName}</span>
+                <>
+                  <span className="border-t border-outline-variant/30 pt-3 text-primary">{userName}</span>
+                  <button type="button" onClick={() => { setMobileMenuOpen(false); onLogout?.(); }} aria-label="Cerrar sesión" className="flex items-center gap-2 text-left text-error">
+                    <span className="material-symbols-outlined text-[18px]">logout</span>
+                    <span>Cerrar sesión</span>
+                  </button>
+                </>
               ) : (
                 <button type="button" onClick={() => { setMobileMenuOpen(false); onNavigateToLogin?.(); }} className="border-t border-outline-variant/30 pt-3 text-left text-primary">Iniciar Sesión</button>
               )}
@@ -333,7 +386,6 @@ export default function Catalogo({ onNavigateToLogin, onNavigateToDetail, onNavi
                     className="w-full max-w-full appearance-none rounded border border-outline-variant/70 bg-surface-container-lowest py-1.5 pl-3 pr-8 text-body-sm font-body-sm text-on-surface focus:border-secondary focus:outline-none focus:ring-1 focus:ring-secondary sm:w-auto sm:max-w-[min(100%,20rem)]" id="sort-select"
                   >
                     <option value="">[Criterio de ordenación]</option>
-                    <option value="populares">Más populares</option>
                     <option value="alfabetico">Alfabético (A - Z)</option>
                     <option value="recientes">Recientes (Incorporación)</option>
                     <option value="antiguos">Año de publicación (Más antiguo a más nuevo)</option>
@@ -348,7 +400,7 @@ export default function Catalogo({ onNavigateToLogin, onNavigateToDetail, onNavi
 
             {/* Renderizado dinámico de la lista de libros devuelta por el servidor */}
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-              {libros.map((libro) => (
+              {librosOrdenados.map((libro) => (
                 <article key={libro.id} className="bg-surface-container-lowest rounded border border-outline-variant/50 shadow-[0_2px_8px_-2px_rgba(46,31,20,0.05)] hover:-translate-y-1 hover:shadow-[0_8px_24px_-4px_rgba(46,31,20,0.12)] transition-all duration-200 flex flex-col justify-between overflow-hidden group">
                   <div className="p-4 pb-2">
                     <div className="relative aspect-[2/3] w-full rounded overflow-hidden bg-surface-container-high border border-outline-variant/60 mb-4 group-hover:scale-[1.02] transition-transform duration-300">

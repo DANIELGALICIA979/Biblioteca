@@ -61,6 +61,7 @@ export default function VisorLibros({
   prestamoId,
   isPreview = false,
   previewPageLimit = 5,
+  onLogout,
   onNavigateToLoans,
 }) {
   const [activeTab, setActiveTab] = useState('toc');
@@ -479,6 +480,11 @@ export default function VisorLibros({
           <button type="button" onClick={toggleFullscreen} title="Pantalla completa" aria-label="Pantalla completa" className="p-2 text-on-surface-variant hover:text-primary hover:bg-surface-container-high/60 rounded-lg transition-colors hidden sm:block border border-outline-variant/30">
             <Icon className="text-[20px]">fullscreen</Icon>
           </button>
+          {!isPreview && onLogout && (
+            <button type="button" onClick={onLogout} title="Cerrar sesión" aria-label="Cerrar sesión" className="p-2 text-on-surface-variant hover:text-error hover:bg-error-container/40 rounded-lg transition-colors border border-outline-variant/30">
+              <Icon className="text-[20px]">logout</Icon>
+            </button>
+          )}
         </div>
       </header>
 

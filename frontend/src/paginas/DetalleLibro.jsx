@@ -22,7 +22,7 @@ const hasValue = (value) => value !== null
   && value !== ''
   && (!Array.isArray(value) || value.length > 0);
 
-export default function DetalleLibro({ bookId, initialBook, userName, accessToken, onNavigateToCatalog, onNavigateToLoans, onNavigateToReader, onNavigateToLogin }) {
+export default function DetalleLibro({ bookId, initialBook, userName, accessToken, onLogout, onNavigateToCatalog, onNavigateToLoans, onNavigateToReader, onNavigateToLogin }) {
   const [book, setBook] = useState(initialBook ?? null);
   const [loadedBookId, setLoadedBookId] = useState(null);
   const isLoading = Boolean(bookId) && String(loadedBookId) !== String(bookId);
@@ -36,9 +36,13 @@ export default function DetalleLibro({ bookId, initialBook, userName, accessToke
   const [availabilityError, setAvailabilityError] = useState('');
   const [activeTab, setActiveTab] = useState('contents');
   const [showFullContents, setShowFullContents] = useState(false);
+  const [epubContents, setEpubContents] = useState([]);
+  const [epubContentsLoading, setEpubContentsLoading] = useState(false);
+  const [epubContentsError, setEpubContentsError] = useState('');
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [loanType, setLoanType] = useState('digital');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const hasStoredContents = Array.isArray(book?.indice_contenidos) && book.indice_contenidos.length > 0;
 
   useEffect(() => {
     if (bookId === undefined || bookId === null || bookId === '') {
@@ -119,6 +123,47 @@ export default function DetalleLibro({ bookId, initialBook, userName, accessToke
     return () => controller.abort();
   }, [bookId]);
 
+  useEffect(() => {
+    if (
+      !book?.id
+      || !book?.archivo_path
+      || String(book?.formato ?? '').toLowerCase() !== 'epub'
+      || hasStoredContents
+    ) {
+      setEpubContents([]);
+      setEpubContentsLoading(false);
+      setEpubContentsError('');
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    const loadEpubContents = async () => {
+      setEpubContents([]);
+      setEpubContentsLoading(true);
+      setEpubContentsError('');
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/catalogo/${encodeURIComponent(book.id)}/indice`,
+          { signal: controller.signal },
+        );
+        const payload = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(payload?.error || `No se pudo leer el índice del EPUB (HTTP ${response.status}).`);
+        if (!Array.isArray(payload?.indice)) throw new Error('El servidor devolvió un índice EPUB con formato inválido.');
+        setEpubContents(payload.indice.filter((entry) => typeof entry?.titulo === 'string' && entry.titulo.trim()));
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          console.error('Error al cargar el índice del EPUB:', error);
+          setEpubContentsError(error.message || 'No se pudo leer el índice del EPUB.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setEpubContentsLoading(false);
+      }
+    };
+
+    void loadEpubContents();
+    return () => controller.abort();
+  }, [book?.id, book?.archivo_path, book?.formato, hasStoredContents]);
+
   const solicitarPrestamo = async () => {
     if (!book?.id) {
       setLoanError('No se puede solicitar el préstamo porque el libro no tiene un identificador válido.');
@@ -179,9 +224,11 @@ export default function DetalleLibro({ bookId, initialBook, userName, accessToke
   const metadata = metadataFields
     .map(([label, field]) => [label, book?.[field] ?? (field === 'formatos_disponibles' ? book?.formatos : undefined)])
     .filter(([, value]) => hasValue(value));
+  const summaryMetadata = metadata.filter(([label]) => !['ISBN', 'Editorial', 'Año de publicación'].includes(label));
   const sinopsis = book?.sinopsis || book?.resumen || book?.descripcion || book?.descripcion_libro;
   const formatsValue = book?.formatos_disponibles ?? book?.formatos;
-  const bookContents = Array.isArray(book?.indice_contenidos) ? book.indice_contenidos : [];
+  const storedContents = Array.isArray(book?.indice_contenidos) ? book.indice_contenidos : [];
+  const bookContents = storedContents.length > 0 ? storedContents : epubContents;
   const relatedBooks = Array.isArray(book?.obras_relacionadas) ? book.obras_relacionadas : [];
   const reviews = Array.isArray(book?.resenas) ? book.resenas : [];
   const rating = Number(book?.calificacion);
@@ -220,10 +267,15 @@ export default function DetalleLibro({ bookId, initialBook, userName, accessToke
             </div>
             <div className="hidden md:flex items-center pl-3 border-l border-outline-variant/40">
               {userName ? (
-                <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded border border-outline-variant/60 text-primary dark:text-inverse-primary font-label-md text-label-md font-semibold">
-                  <span className="material-symbols-outlined text-[18px]">person</span>
-                  <span>{userName}</span>
-                </span>
+                <>
+                  <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded border border-outline-variant/60 text-primary dark:text-inverse-primary font-label-md text-label-md font-semibold">
+                    <span className="material-symbols-outlined text-[18px]">person</span>
+                    <span>{userName}</span>
+                  </span>
+                  <button type="button" onClick={onLogout} aria-label="Cerrar sesión" title="Cerrar sesión" className="inline-flex items-center justify-center rounded border border-outline-variant/60 p-2 text-on-surface-variant transition-colors hover:bg-error-container/40 hover:text-error">
+                    <span className="material-symbols-outlined text-[18px]">logout</span>
+                  </button>
+                </>
               ) : (
                 <button type="button" onClick={onNavigateToLogin} className="inline-flex items-center gap-2 px-3 py-1.5 rounded border border-outline-variant/60 text-primary dark:text-inverse-primary hover:bg-surface-container-high transition-colors font-label-md text-label-md font-semibold">
                   <span className="material-symbols-outlined text-[18px]">person</span>
@@ -252,7 +304,15 @@ export default function DetalleLibro({ bookId, initialBook, userName, accessToke
             <nav aria-label="Navegación móvil" className="flex flex-col gap-3 text-label-lg font-label-lg">
               <button type="button" onClick={() => { setMobileMenuOpen(false); onNavigateToCatalog?.(); }} className="text-left text-primary">Catálogo</button>
               <button type="button" onClick={() => { setMobileMenuOpen(false); onNavigateToLoans?.(); }} className="text-left text-on-surface-variant">Mis Préstamos</button>
-              {userName ? <span className="border-t border-outline-variant/30 pt-3 text-primary">{userName}</span> : (
+              {userName ? (
+                <>
+                  <span className="border-t border-outline-variant/30 pt-3 text-primary">{userName}</span>
+                  <button type="button" onClick={() => { setMobileMenuOpen(false); onLogout?.(); }} aria-label="Cerrar sesión" className="flex items-center gap-2 text-left text-error">
+                    <span className="material-symbols-outlined text-[18px]">logout</span>
+                    <span>Cerrar sesión</span>
+                  </button>
+                </>
+              ) : (
                 <button type="button" onClick={() => { setMobileMenuOpen(false); onNavigateToLogin?.(); }} className="border-t border-outline-variant/30 pt-3 text-left text-primary">Iniciar Sesión</button>
               )}
             </nav>
@@ -354,9 +414,9 @@ export default function DetalleLibro({ bookId, initialBook, userName, accessToke
               </div>
             </section>
 
-            {metadata.length > 0 && (
+            {summaryMetadata.length > 0 && (
               <dl className="grid grid-cols-2 gap-x-4 gap-y-4 rounded-lg border border-outline-variant/40 bg-surface-container-low p-4 sm:grid-cols-3 xl:grid-cols-6">
-                {metadata.map(([label, value]) => (
+                {summaryMetadata.map(([label, value]) => (
                   <div key={label} className="min-w-0 space-y-1">
                     <dt className="text-label-sm font-label-sm text-outline">{label}</dt>
                     <dd className="break-words text-label-sm font-label-sm font-medium text-primary">{Array.isArray(value) ? value.join(' · ') : value}</dd>
@@ -492,9 +552,12 @@ export default function DetalleLibro({ bookId, initialBook, userName, accessToke
                           const page = typeof entry === 'object'
                             ? entry?.pagina ?? entry?.ubicacion
                             : undefined;
+                          const depth = Number.isFinite(Number(entry?.nivel))
+                            ? Math.max(0, Math.min(6, Number(entry.nivel)))
+                            : 0;
 
                           return (
-                            <li key={entry?.id ?? `${title}-${index}`} className="flex items-start justify-between gap-4 rounded px-2 py-2 text-body-sm font-body-sm text-on-surface hover:bg-surface-container">
+                            <li key={entry?.id ?? `${title}-${index}`} style={{ marginLeft: `${depth * 1.25}rem` }} className="flex items-start justify-between gap-4 rounded px-2 py-2 text-body-sm font-body-sm text-on-surface hover:bg-surface-container">
                               <span className="flex items-start gap-2">
                                 <span className="material-symbols-outlined text-sm text-secondary">{index === 0 ? 'bookmark' : 'menu_book'}</span>
                                 {title}
@@ -510,6 +573,10 @@ export default function DetalleLibro({ bookId, initialBook, userName, accessToke
                         </button>
                       )}
                     </>
+                  ) : epubContentsLoading ? (
+                    <p role="status" className="text-body-sm font-body-sm text-on-surface-variant">Leyendo índice del EPUB...</p>
+                  ) : epubContentsError ? (
+                    <p role="alert" className="text-body-sm font-body-sm text-error">{epubContentsError}</p>
                   ) : <p className="text-body-sm font-body-sm text-on-surface-variant">Índice de contenidos no disponible.</p>
                 )}
                 {activeTab === 'edition' && (

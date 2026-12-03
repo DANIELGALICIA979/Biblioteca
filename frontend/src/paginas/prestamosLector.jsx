@@ -14,6 +14,7 @@ const formatDate = (value) => {
 export default function PrestamosLector({
   userName,
   accessToken,
+  onLogout,
   onNavigateToCatalog,
   onNavigateToLogin,
   onNavigateToReader,
@@ -122,7 +123,11 @@ export default function PrestamosLector({
   const metrics = [
     { label: 'Préstamos vigentes', value: activeCount, icon: 'auto_stories', color: 'bg-secondary-fixed', note: 'Digitales y físicos' },
     { label: 'Solicitudes físicas', value: pendingCount, icon: 'inventory_2', color: 'bg-tertiary-fixed', note: 'Pendientes de recogida' },
-  ];
+  ].filter((metric) => metric.value > 0);
+  const loanSummary = [
+    activeCount > 0 ? `${activeCount} vigentes` : '',
+    pendingCount > 0 ? `${pendingCount} pendientes` : '',
+  ].filter(Boolean).join(' · ');
   const displayLoans = activeLoans.map((loan) => {
     const kind = loan.tipo_prestamo === 'fisico' ? 'physical' : 'digital';
     const statusLabels = {
@@ -169,10 +174,6 @@ export default function PrestamosLector({
               <Icon className="text-secondary" >local_library</Icon>
               Biblioteca
             </button>
-            <div className="relative w-full max-w-md hidden md:block">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-on-surface-variant"><Icon className="text-[20px]">search</Icon></div>
-              <input aria-label="Buscar por título o autor" className="w-full pl-10 pr-4 py-2 bg-surface-container-lowest border border-outline-variant/60 rounded text-body-sm font-body-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary transition-all" placeholder="Buscar por título o autor." type="search" />
-            </div>
           </div>
           <nav className="flex items-center gap-space-lg">
             <div className="hidden md:flex items-center gap-6">
@@ -189,6 +190,11 @@ export default function PrestamosLector({
                   <Icon className="text-[18px]">person</Icon><span>Lector</span>
                 </span>
               )}
+              {accessToken && (
+                <button type="button" onClick={onLogout} aria-label="Cerrar sesión" title="Cerrar sesión" className="inline-flex items-center justify-center rounded border border-outline-variant/60 p-2 text-on-surface-variant transition-colors hover:bg-error-container/40 hover:text-error">
+                  <Icon className="text-[18px]">logout</Icon>
+                </button>
+              )}
             </div>
           </nav>
           <button
@@ -204,14 +210,16 @@ export default function PrestamosLector({
         </div>
         {mobileMenuOpen && (
           <div id="loans-mobile-menu" className="md:hidden border-t border-outline-variant/30 bg-surface-container-low px-gutter py-4 space-y-4">
-            <div className="relative">
-              <Icon className="absolute inset-y-0 left-3 flex items-center text-[20px] text-on-surface-variant">search</Icon>
-              <input aria-label="Buscar por título o autor" className="w-full rounded border border-outline-variant/60 bg-surface-container-lowest py-2 pl-10 pr-4 text-body-sm font-body-sm text-on-surface placeholder:text-outline focus:border-secondary focus:outline-none focus:ring-1 focus:ring-secondary" placeholder="Buscar por título o autor." type="search" />
-            </div>
             <nav aria-label="Navegación móvil" className="flex flex-col gap-3 text-label-lg font-label-lg">
               <button type="button" onClick={() => { setMobileMenuOpen(false); onNavigateToCatalog?.(); }} className="text-left text-on-surface-variant">Catálogo</button>
               <span className="font-semibold text-primary">Mis Préstamos</span>
               <span className="border-t border-outline-variant/30 pt-3 text-primary">{userName || 'Lector'}</span>
+              {accessToken && (
+                <button type="button" onClick={() => { setMobileMenuOpen(false); onLogout?.(); }} aria-label="Cerrar sesión" className="flex items-center gap-2 text-left text-error">
+                  <Icon className="text-[18px]">logout</Icon>
+                  <span>Cerrar sesión</span>
+                </button>
+              )}
             </nav>
           </div>
         )}
@@ -225,8 +233,9 @@ export default function PrestamosLector({
               <p className="text-body-lg font-body-lg text-on-surface-variant mt-2">Consulta tus préstamos digitales y físicos, solicitudes pendientes y devoluciones.</p>
             </div>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-space-md">
-            {metrics.length > 0 ? metrics.map((metric) => (
+          {metrics.length > 0 && (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-space-md">
+            {metrics.map((metric) => (
               <div key={metric.label} className="bg-surface-container-lowest p-4 rounded border border-outline-variant/30 shadow-[0_2px_8px_-2px_rgba(46,31,20,0.05)] flex items-start gap-3">
                 <div className={`p-2 rounded ${metric.color}`}><Icon className="text-[24px]">{metric.icon}</Icon></div>
                 <div>
@@ -235,24 +244,16 @@ export default function PrestamosLector({
                   <div className="text-label-sm font-label-sm text-secondary font-medium mt-0.5">{metric.note}</div>
                 </div>
               </div>
-            )) : (
-              <p className="col-span-2 md:col-span-4 bg-surface-container-lowest p-4 rounded border border-outline-variant/30 text-body-sm font-body-sm text-on-surface-variant">
-                No hay métricas disponibles por el momento.
-              </p>
-            )}
-          </div>
+            ))}
+            </div>
+          )}
         </section>
 
         <div className="border-b border-outline-variant/40 mb-space-lg">
           <div className="flex items-center gap-space-lg overflow-x-auto">
             <button type="button" className="pb-3 text-label-lg font-label-lg font-semibold text-primary border-b-2 border-secondary flex items-center gap-2 whitespace-nowrap">
-              <span>Mis Préstamos</span><span className="px-2 py-0.5 text-label-sm font-label-sm bg-secondary-fixed text-on-secondary-fixed rounded-full">{activeLoans.length}</span>
-            </button>
-            <button type="button" className="pb-3 text-label-lg font-label-lg font-semibold text-on-surface-variant hover:text-primary transition-colors flex items-center gap-2 whitespace-nowrap">
-              <span>Reservas en Sala</span>
-            </button>
-            <button type="button" className="pb-3 text-label-lg font-label-lg font-semibold text-on-surface-variant hover:text-primary transition-colors flex items-center gap-2 whitespace-nowrap">
-              <span>Lista de Deseos / Guardados</span>
+              <span>Mis Préstamos</span>
+              {activeLoans.length > 0 && <span className="px-2 py-0.5 text-label-sm font-label-sm bg-secondary-fixed text-on-secondary-fixed rounded-full">{activeLoans.length}</span>}
             </button>
           </div>
         </div>
@@ -260,7 +261,8 @@ export default function PrestamosLector({
         <section className="space-y-space-lg">
           <div className="flex items-center justify-between">
             <h2 className="text-headline-sm font-headline-sm text-primary font-semibold flex items-center gap-2">
-              <span>Préstamos y solicitudes</span><span className="text-label-md font-label-md text-outline font-normal">· {activeCount} vigentes · {pendingCount} pendientes</span>
+              <span>Préstamos y solicitudes</span>
+              {loanSummary && <span className="text-label-md font-label-md text-outline font-normal">· {loanSummary}</span>}
             </h2>
             <span className="text-body-sm font-body-sm text-on-surface-variant hidden sm:inline">El acceso digital permanece activo hasta que lo devuelvas.</span>
           </div>
