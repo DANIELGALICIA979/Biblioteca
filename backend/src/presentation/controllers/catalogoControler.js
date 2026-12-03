@@ -1,5 +1,6 @@
 import { supabase, supabaseAdmin } from '../../data/config/supabaseClient.js';
 import { processLoanTransitions } from '../../business/services/prestamoService.js';
+import { parseEpubContents } from '../../business/services/epubContentsService.js';
 
 const parseListParam = (value) => {
   if (!value) return [];
@@ -176,6 +177,53 @@ export const obtenerLibroCatalogo = async (req, res) => {
   } catch (error) {
     console.error('Error al consultar el detalle del libro:', error);
     return res.status(500).json({ error: 'No se pudo consultar el libro solicitado.' });
+  }
+};
+
+export const obtenerIndiceEpub = async (req, res) => {
+  if (!supabaseAdmin) {
+    return res.status(503).json({ error: 'El servidor no está configurado para leer archivos digitales.' });
+  }
+
+  let epubData;
+  try {
+    const { data: book, error: bookError } = await supabaseAdmin
+      .from('libros')
+      .select('id, archivo_path, formato')
+      .eq('id', req.params.id)
+      .maybeSingle();
+
+    if (bookError) return res.status(500).json({ error: bookError.message });
+    if (!book) return res.status(404).json({ error: 'No se encontró el libro solicitado.' });
+    if (String(book.formato ?? '').toLowerCase() !== 'epub' || !book.archivo_path) {
+      return res.status(409).json({ error: 'El libro no tiene un archivo EPUB disponible.' });
+    }
+
+    const [bucket, ...pathParts] = String(book.archivo_path).split('/');
+    const filePath = pathParts.join('/');
+    if (bucket !== 'Archivos' || !filePath || pathParts.some((part) => part === '..')) {
+      return res.status(409).json({ error: 'La ruta del archivo EPUB no está configurada correctamente.' });
+    }
+
+    const { data: file, error: fileError } = await supabaseAdmin.storage.from(bucket).download(filePath);
+    if (fileError) {
+      console.error('Error al descargar el EPUB para leer su índice:', fileError);
+      return res.status(500).json({ error: 'No se pudo leer el archivo EPUB.' });
+    }
+
+    if (!file) return res.status(500).json({ error: 'No se recibió el archivo EPUB desde el almacenamiento.' });
+    epubData = await file.arrayBuffer();
+  } catch (error) {
+    console.error('Error al obtener el EPUB para leer su índice:', error);
+    return res.status(500).json({ error: 'No se pudo obtener el archivo EPUB.' });
+  }
+
+  try {
+    const indice = parseEpubContents(epubData);
+    return res.status(200).json({ indice });
+  } catch (error) {
+    console.error('Error al extraer el índice del EPUB:', error);
+    return res.status(422).json({ error: 'No se pudo extraer el índice del EPUB.' });
   }
 };
 
