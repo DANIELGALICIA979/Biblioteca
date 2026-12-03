@@ -376,6 +376,7 @@ export default function App() {
             onLoanAction={handleAdminLoanAction}
             onNavigateToCatalog={() => setCurrentScreen('catalogo-admin')}
             onNavigateToNewBook={() => setCurrentScreen('nuevo-libro')}
+            onLogout={returnToLogin}
           />
         </>
       )}
@@ -404,6 +405,7 @@ export default function App() {
             }}
             onNavigateToDashboard={() => setCurrentScreen('dashboard-admin')}
             onNavigateToNewBook={() => setCurrentScreen('nuevo-libro')}
+            onLogout={returnToLogin}
           />
         </>
       )}
@@ -447,6 +449,7 @@ export default function App() {
       {currentScreen === 'catalogo' && (
         <Catalogo
           userName={userName}
+          onLogout={returnToLogin}
           onNavigateToLoans={() => setCurrentScreen('prestamos-lector')}
           onNavigateToLogin={() => {
             if (!userName) setCurrentScreen('login');
@@ -461,6 +464,7 @@ export default function App() {
         <PrestamosLector
           accessToken={readerToken}
           userName={userName}
+          onLogout={returnToLogin}
           onNavigateToLogin={() => setCurrentScreen('login')}
           onNavigateToCatalog={() => setCurrentScreen('catalogo')}
           onNavigateToReader={(loan) => {
@@ -477,6 +481,7 @@ export default function App() {
           initialBook={selectedBook}
           accessToken={readerToken}
           userName={userName}
+          onLogout={returnToLogin}
           onNavigateToCatalog={() => setCurrentScreen('catalogo')}
           onNavigateToLoans={() => setCurrentScreen('prestamos-lector')}
           onNavigateToReader={(book) => {
@@ -495,6 +500,7 @@ export default function App() {
           loanStatus={selectedLoan}
           isPreview={readerPreview}
           previewPageLimit={selectedBook?.limite_paginas_vista_previa}
+          onLogout={readerToken ? returnToLogin : undefined}
           onNavigateToLoans={() => setCurrentScreen(readerPreview ? 'detalle' : 'prestamos-lector')}
         />
       )}

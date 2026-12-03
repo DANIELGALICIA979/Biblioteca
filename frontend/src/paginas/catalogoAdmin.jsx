@@ -14,6 +14,36 @@ const formatDate = (value) => {
   return Number.isNaN(date.getTime()) ? 'Dato no disponible' : date.toLocaleDateString('es-MX');
 };
 
+const normalizeValue = (value) =>
+  String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+const isDigitalBook = (book) =>
+  ['epub', 'pdf'].includes(normalizeValue(book?.formato))
+  || Boolean(book?.archivo_path);
+
+const hasPhysicalCopies = (book) =>
+  Number(book?.copiasTotales ?? book?.total_ejemplares) > 0;
+
+const isManuscript = (book) =>
+  [
+    book?.titulo,
+    book?.edicion,
+    book?.genero,
+    book?.generos?.nombre,
+    book?.descripcion,
+  ].some((value) => /manuscrito|codice/.test(normalizeValue(value)));
+
+const getBookSignatura = (book) =>
+  book?.signatura
+  ?? book?.ejemplares
+    ?.map((copy) => copy?.codigo_inventario)
+    .filter(Boolean)
+    .sort((first, second) => first.localeCompare(second, 'es', { numeric: true }))[0]
+  ?? '';
+
 const bookStatusStyles = {
   disponible: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   prestamo: 'bg-amber-50 text-amber-900 border-amber-200',
@@ -27,18 +57,44 @@ export default function CatalogoAdmin({
   libros = [],
   onDeleteBook,
   onEditBook,
+  onLogout,
 }) {
   const catalogBooks = Array.isArray(libros) ? libros : [];
-  const [selectedBooks, setSelectedBooks] = useState([]);
   const [deleteBook, setDeleteBook] = useState(null);
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const allBooksSelected = catalogBooks.length > 0 && selectedBooks.length === catalogBooks.length;
+  const [formatFilter, setFormatFilter] = useState('todos');
+  const [sortOrder, setSortOrder] = useState('recientes');
   const administrator = catalogData?.administrador ?? {};
   const totalPages = Math.max(0, Number(catalogData?.totalPaginas) || 0);
   const currentPage = Math.max(1, Number(catalogData?.paginaActual) || 1);
   const visiblePages = Array.from({ length: Math.min(totalPages, 3) }, (_, index) => index + 1);
+  const filteredBooks = catalogBooks.filter((book) => {
+    if (formatFilter === 'digitales') return isDigitalBook(book);
+    if (formatFilter === 'fisicos') return hasPhysicalCopies(book);
+    if (formatFilter === 'manuscritos') return isManuscript(book);
+    return true;
+  });
+  const displayedBooks = [...filteredBooks].sort((firstBook, secondBook) => {
+    if (sortOrder === 'titulo') {
+      return String(firstBook?.titulo ?? '').localeCompare(String(secondBook?.titulo ?? ''), 'es', { numeric: true });
+    }
+    if (sortOrder === 'autor') {
+      return String(firstBook?.autor ?? '').localeCompare(String(secondBook?.autor ?? ''), 'es', { numeric: true });
+    }
+    if (sortOrder === 'signatura') {
+      return String(getBookSignatura(firstBook)).localeCompare(
+        String(getBookSignatura(secondBook)),
+        'es',
+        { numeric: true },
+      );
+    }
+
+    const firstDate = new Date(firstBook?.fechaIngreso ?? '').getTime();
+    const secondDate = new Date(secondBook?.fechaIngreso ?? '').getTime();
+    return (Number.isNaN(secondDate) ? 0 : secondDate) - (Number.isNaN(firstDate) ? 0 : firstDate);
+  });
 
   useEffect(() => {
     if (!deleteBook) return undefined;
@@ -50,18 +106,6 @@ export default function CatalogoAdmin({
       document.body.style.overflow = previousOverflow;
     };
   }, [deleteBook]);
-
-  const handleBookSelection = (bookIndex, isSelected) => {
-    setSelectedBooks((currentSelection) =>
-      isSelected
-        ? [...currentSelection, bookIndex]
-        : currentSelection.filter((index) => index !== bookIndex),
-    );
-  };
-
-  const handleSelectAll = (isSelected) => {
-    setSelectedBooks(isSelected ? catalogBooks.map((_, index) => index) : []);
-  };
 
   const openDeleteModal = (book) => {
     setDeleteError('');
@@ -108,11 +152,7 @@ export default function CatalogoAdmin({
 <span className="text-label-sm font-label-sm text-on-surface-variant">Panel de Administración&nbsp;</span>
 </div>
 
-<div className="hidden xl:flex items-center relative">
-<span className="material-symbols-outlined text-outline absolute left-3 pointer-events-none text-body-md" data-icon="search">search</span>
-<input className="pl-9 pr-12 py-1.5 bg-surface text-on-background text-label-md font-label-md rounded border border-outline-variant/60 focus:border-secondary focus:ring-1 focus:ring-secondary w-64 placeholder:text-outline/70 transition-all" placeholder="Búsqueda por título" type="text" />
-
-</div>
+<div aria-hidden="true" className="hidden xl:block w-64 h-9"></div>
 </div>
 
 <nav className="hidden md:flex items-center gap-6">
@@ -127,10 +167,7 @@ export default function CatalogoAdmin({
 
 <div className="flex items-center gap-space-md">
 
-<button className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-label-md font-label-md rounded border border-outline-variant/40 transition-colors">
-<span className="material-symbols-outlined text-[18px]" data-icon="visibility">visibility</span>
-<span className="">Ver como Lector</span>
-</button>
+<div aria-hidden="true" className="hidden sm:block w-[132px] h-[34px]"></div>
 
 
 <div className="h-6 w-px bg-outline-variant/50"></div>
@@ -143,7 +180,7 @@ export default function CatalogoAdmin({
 <p className="text-label-md font-label-md text-primary leading-tight font-bold">{formatText(administrator.nombre)}</p>
 <p className="text-label-sm font-label-sm text-on-surface-variant truncate max-w-[140px]">{formatText(administrator.email)}</p>
 </div>
-<button className="text-outline hover:text-primary p-1 rounded transition-colors" title="Cerrar Sesión">
+<button aria-label="Cerrar sesión" className="text-outline hover:text-primary p-1 rounded transition-colors" onClick={onLogout} title="Cerrar Sesión" type="button">
 <span className="material-symbols-outlined text-body-md" data-icon="logout">logout</span>
 </button>
 </div>
@@ -161,10 +198,7 @@ export default function CatalogoAdmin({
 </div>
 {mobileMenuOpen && (
   <div id="admin-catalog-mobile-menu" className="md:hidden border-t border-outline-variant/30 bg-surface-container-low px-gutter py-4 space-y-4">
-    <div className="relative">
-      <span className="material-symbols-outlined absolute inset-y-0 left-3 flex items-center text-[20px] text-on-surface-variant">search</span>
-      <input aria-label="Buscar por título" className="w-full rounded border border-outline-variant/60 bg-surface-container-lowest py-2 pl-10 pr-4 text-body-sm font-body-sm text-on-surface placeholder:text-outline focus:border-secondary focus:outline-none focus:ring-1 focus:ring-secondary" placeholder="Búsqueda por título" type="search" />
-    </div>
+    <div aria-hidden="true" className="h-10"></div>
     <nav aria-label="Navegación móvil" className="flex flex-col gap-3 text-label-lg font-label-lg">
       <button type="button" onClick={() => { setMobileMenuOpen(false); onNavigateToDashboard(); }} className="text-left text-on-surface-variant">Dashboard</button>
       <span className="font-semibold text-primary">Catálogo</span>
@@ -191,15 +225,6 @@ export default function CatalogoAdmin({
 </div>
 
 <div className="flex flex-wrap items-center gap-space-sm">
-<button className="inline-flex items-center gap-2 px-3.5 py-2 bg-surface text-primary border border-outline-variant/70 hover:bg-surface-container rounded font-label-md text-label-md shadow-sm transition-colors">
-<span className="material-symbols-outlined text-[18px] text-on-surface-variant" data-icon="file_upload">file_upload</span>
-<span className="">Importar MARC21 / CSV</span>
-</button>
-<button className="inline-flex items-center gap-2 px-3.5 py-2 bg-surface text-primary border border-outline-variant/70 hover:bg-surface-container rounded font-label-md text-label-md shadow-sm transition-colors">
-<span className="material-symbols-outlined text-[18px] text-on-surface-variant" data-icon="download">download</span>
-<span className="">Exportar (PDF/XML)</span>
-</button>
-
 <button className="inline-flex items-center gap-2 px-4 py-2 bg-primary-container text-surface hover:bg-[#4A3324] rounded font-label-md text-label-md shadow-sm transition-colors ring-offset-2 focus:ring-2 focus:ring-secondary" onClick={onNavigateToNewBook} type="button">
 <span className="material-symbols-outlined text-[20px] text-secondary-container" data-icon="add">add</span>
 <span className="">Agregar Nuevo Libro</span>
@@ -235,51 +260,37 @@ export default function CatalogoAdmin({
 ))}
 </section>
 <section className="bg-surface p-4 rounded border border-outline-variant/40 shadow-[0_2px_8px_-2px_rgba(46,31,20,0.05)] flex flex-col gap-4">
-<div className="flex flex-wrap items-center justify-between gap-4">
-  <div className="flex flex-wrap items-center gap-3 flex-grow">
-    
-    <div className="relative flex-grow max-w-md min-w-[240px]">
-      <span className="material-symbols-outlined text-outline absolute left-3 top-2.5 text-[20px]" data-icon="search">search</span>
-      <input className="w-full pl-10 pr-4 py-2 bg-surface-container-lowest text-on-background text-body-sm font-body-sm rounded border border-outline-variant/60 focus:border-secondary focus:ring-1 focus:ring-secondary placeholder:text-outline/70 transition-all" placeholder="Buscar por título" type="text" />
-    </div>
-    
-    <div className="min-w-[170px]">
-      <select className="w-full py-2 px-3 bg-surface-container-lowest text-on-background text-label-md font-label-md rounded border border-outline-variant/60 focus:border-secondary focus:ring-1 focus:ring-secondary">
-        <option>Todos los formatos</option>
-        <option>Digital (ePub / PDF)</option>
-        <option>Físico en Sala</option>
-        <option>Manuscrito Raro / Códice</option>
-      </select>
-    </div>
-  </div>
-  
-  <div className="flex min-w-0 flex-wrap items-center gap-3">
-    <div className="flex items-center gap-2">
-      <input className="rounded border-outline text-secondary focus:ring-secondary h-4 w-4 bg-surface" id="selectAll" type="checkbox" checked={allBooksSelected} onChange={(event) => handleSelectAll(event.target.checked)} />
-      <label className="text-label-md font-label-md text-on-surface-variant cursor-pointer" htmlFor="selectAll">Seleccionar todos</label>
-    </div>
-    <div className="h-4 w-px bg-outline-variant/40"></div>
-    <button className={selectedBooks.length > 0 ? 'inline-flex items-center gap-1.5 px-3 py-1 bg-surface-container-high text-primary hover:bg-secondary-container hover:text-white cursor-pointer text-label-md font-label-md rounded border border-outline-variant/60 transition-colors' : 'inline-flex items-center gap-1.5 px-3 py-1 bg-surface-container-high text-outline cursor-not-allowed text-label-md font-label-md rounded border border-outline-variant/40 transition-colors'} disabled={selectedBooks.length === 0} id="batchActionBtn">
-      <span className="material-symbols-outlined text-[16px]" data-icon="bolt">bolt</span>
-      <span className="">Acciones por lote</span>
-      <span className="material-symbols-outlined text-[16px]" data-icon="arrow_drop_down">arrow_drop_down</span>
-    </button>
-    <span className="text-label-sm font-label-sm text-outline">{selectedBooks.length} seleccionados</span>
-  </div>
-</div>
-
-<div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-outline-variant/20">
+<div className="flex flex-wrap items-center justify-between gap-3">
   <div className="text-label-md font-label-md text-on-surface-variant">
-    <span className="">Mostrando <strong className="text-primary font-bold">{formatNumber(catalogBooks.length)}</strong> de {formatNumber(catalogData?.totalObras ?? catalogBooks.length)} obras catalogadas</span>
+    <span className="">Mostrando <strong className="text-primary font-bold">{formatNumber(displayedBooks.length)}</strong> de {formatNumber(catalogBooks.length)} obras catalogadas</span>
   </div>
-  <div className="flex items-center gap-1.5 text-label-md font-label-md">
+  <div className="flex flex-wrap items-center gap-3">
+    <label className="flex items-center gap-1.5 text-label-md font-label-md text-on-surface-variant">
+      <span>Formato:</span>
+      <select
+        className="py-1 px-2.5 bg-surface-container-lowest text-primary font-semibold rounded border border-outline-variant/50 focus:border-secondary text-label-md"
+        onChange={(event) => setFormatFilter(event.target.value)}
+        value={formatFilter}
+      >
+        <option value="todos">Todos los formatos</option>
+        <option value="digitales">Digital (ePub / PDF)</option>
+        <option value="fisicos">Físico en Sala</option>
+        <option value="manuscritos">Manuscrito Raro / Códice</option>
+      </select>
+    </label>
+    <label className="flex items-center gap-1.5 text-label-md font-label-md text-on-surface-variant">
     <span className="text-on-surface-variant">Ordenar por:</span>
-    <select className="py-1 px-2.5 bg-surface-container-lowest text-primary font-semibold rounded border border-outline-variant/50 focus:border-secondary text-label-md">
-      <option>Más recientes (Ingreso)</option>
-      <option>Título (A-Z)</option>
-      <option>Autor (A-Z)</option>
-      <option>Signatura Topográfica</option>
+    <select
+      className="py-1 px-2.5 bg-surface-container-lowest text-primary font-semibold rounded border border-outline-variant/50 focus:border-secondary text-label-md"
+      onChange={(event) => setSortOrder(event.target.value)}
+      value={sortOrder}
+    >
+      <option value="recientes">Más recientes (Ingreso)</option>
+      <option value="titulo">Título (A-Z)</option>
+      <option value="autor">Autor (A-Z)</option>
+      <option value="signatura">Signatura Topográfica</option>
     </select>
+    </label>
   </div>
 </div></section>
 
@@ -287,28 +298,24 @@ export default function CatalogoAdmin({
 <div className="overflow-x-auto custom-scroll">
 <table className="w-full text-left border-collapse">
 <thead>
-<tr className="bg-surface-container-high/60 border-b border-outline-variant/50 text-label-md font-label-md text-on-surface-variant uppercase tracking-wider"><th className="py-3 px-4 w-10 text-center" scope="col">
-<span className="sr-only">Seleccionar</span>
-</th>
-<th className="py-3 px-4 min-w-[280px]" scope="col">Obra &amp; Autor</th>
+<tr className="bg-surface-container-high/60 border-b border-outline-variant/50 text-label-md font-label-md text-on-surface-variant uppercase tracking-wider"><th className="py-3 px-4 min-w-[280px]" scope="col">Obra &amp; Autor</th>
 <th className="py-3 px-4 min-w-[170px]" scope="col">Formato &amp; Copias</th>
 <th className="py-3 px-4 min-w-[130px]" scope="col">Estado</th>
 <th className="py-3 px-4 min-w-[110px]" scope="col">Ingreso</th>
 <th className="py-3 px-4 min-w-[160px] text-right" scope="col">Acciones</th></tr>
 </thead>
 <tbody className="divide-y divide-outline-variant/20 text-body-sm font-body-sm">
-{catalogBooks.length === 0 ? (
+{displayedBooks.length === 0 ? (
   <tr>
-    <td className="py-6 px-4 text-center text-on-surface-variant" colSpan={6}>No hay registros existentes en este momento</td>
+    <td className="py-6 px-4 text-center text-on-surface-variant" colSpan={5}>
+      {catalogBooks.length === 0 ? 'No hay registros existentes en este momento' : 'No hay obras que coincidan con el filtro seleccionado'}
+    </td>
   </tr>
-) : catalogBooks.map((book, index) => {
+) : displayedBooks.map((book, index) => {
   const statusClass = bookStatusStyles[book?.estadoTipo] ?? 'bg-surface-container text-on-surface-variant border-outline-variant/40';
 
   return (
     <tr key={book?.id ?? book?.signatura ?? index} className="hover:bg-surface-container-low/80 transition-colors group">
-      <td className="py-3.5 px-4 text-center">
-        <input className="rounded border-outline text-secondary focus:ring-secondary h-4 w-4 bg-surface" type="checkbox" checked={selectedBooks.includes(index)} onChange={(event) => handleBookSelection(index, event.target.checked)} />
-      </td>
       <td className="py-3.5 px-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-14 bg-surface-container-high rounded flex-shrink-0 overflow-hidden spine-shadow border border-outline-variant/60 shadow-sm">
@@ -341,9 +348,6 @@ export default function CatalogoAdmin({
         <div className="flex items-center justify-end gap-1">
           <button className="p-1.5 text-on-surface-variant hover:text-primary hover:bg-surface-container rounded" onClick={() => onEditBook?.(book)} title="Editar Ficha Bibliográfica" type="button">
             <span className="material-symbols-outlined text-[18px]">edit</span>
-          </button>
-          <button className="p-1.5 text-on-surface-variant hover:text-primary hover:bg-surface-container rounded" title="Ver Ficha / Descargar MARC21" type="button">
-            <span className="material-symbols-outlined text-[18px]">visibility</span>
           </button>
           <button className="p-1.5 text-error hover:bg-error-container/40 rounded transition-colors" onClick={() => openDeleteModal(book)} title="Eliminar Obra del Catálogo" type="button">
             <span className="material-symbols-outlined text-[18px]">delete</span>
