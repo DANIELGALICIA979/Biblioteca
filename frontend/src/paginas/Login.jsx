@@ -30,7 +30,7 @@ export default function Login({ onForgotPassword, onRegister, onNavigateToCatalo
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          identifier: formData.identifier.trim(),
+          identifier: formData.identifier,
           password: formData.password,
         }),
       });
